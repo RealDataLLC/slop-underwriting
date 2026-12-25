@@ -9,6 +9,7 @@ import { Shell } from "@/components/layout/shell";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
+import { useUserId } from "@/components/auth/auth-gate";
 import { supabase } from "@/lib/supabase";
 import { SmartUpload } from "@/components/deals/smart-upload";
 import {
@@ -65,6 +66,7 @@ const recLabel: Record<Recommendation, string> = {
 };
 
 export default function ProjectPage() {
+  const userId = useUserId();
   const params = useParams<{ projectId: string }>();
   const projectId = params.projectId;
 
@@ -136,7 +138,7 @@ export default function ProjectPage() {
       property_type: (formType as PropertyType) || null,
       market: null,
       costar_property_id: null,
-      created_by: null,
+      created_by: userId,
       notes: null,
       is_archived: false,
     });

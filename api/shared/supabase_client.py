@@ -1,7 +1,6 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
-from supabase import create_client, Client
 
 # Find .env.local relative to project root (where uvicorn runs from)
 _project_root = Path(__file__).resolve().parent.parent.parent
@@ -16,5 +15,3 @@ else:
 SUPABASE_URL = os.environ["NEXT_PUBLIC_SUPABASE_URL"]
 SUPABASE_KEY = os.environ["NEXT_PUBLIC_SUPABASE_ANON_KEY"]
 ANTHROPIC_API_KEY = os.environ["ANTHROPIC_API_KEY"]
-
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)

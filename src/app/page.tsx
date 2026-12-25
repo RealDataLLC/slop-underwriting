@@ -8,6 +8,7 @@ import { Shell } from "@/components/layout/shell";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
+import { useUserId } from "@/components/auth/auth-gate";
 import { supabase } from "@/lib/supabase";
 import { cn, formatPercent, formatRelativeDate } from "@/lib/utils";
 import type { UwProject, ProjectStatus, PropertyType } from "@/lib/types";
@@ -29,6 +30,7 @@ const statusLabel: Record<ProjectStatus, string> = {
 };
 
 export default function ProjectsPage() {
+  const userId = useUserId();
   const [projects, setProjects] = useState<ProjectWithCount[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -114,7 +116,7 @@ export default function ProjectsPage() {
       target_cap_rate: parseRate(formTargetCapRate),
       max_cap_rate: parseRate(formMaxCapRate),
       target_irr: parseRate(formTargetIrr),
-      created_by: null,
+      created_by: userId,
       notes: null,
     });
 

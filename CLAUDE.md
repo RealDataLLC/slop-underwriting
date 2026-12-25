@@ -50,6 +50,16 @@ src/                        # Next.js frontend
 - `uw_versions` — Versioned underwriting snapshots (assumptions + full output)
 - `uw_comps` — Comparable sale transactions
 
+## Access Rules
+
+- Every API route takes `caller: Caller = Depends(require_user)` (`api/shared/auth.py`)
+  and uses `caller.db`, so RLS applies. Don't add a shared or service-role client.
+- The browser calls the API through `apiFetch` (`src/lib/api.ts`), which sends the session.
+- The Supabase project is shared: never write a policy that only checks `authenticated`.
+- Storage keys must be `{property_id}/{deal_id}/{file}` or `staging/{user_id}/{uuid}/{file}`;
+  the policies read the path. Buckets are private, so link with `createSignedUrl`.
+- After changing a storage policy, run `supabase/tests/run.sh`.
+
 ## Underwriting Engine Features (ARGUS-Style)
 
 The engine (`api/underwriting/engine.py`) supports:

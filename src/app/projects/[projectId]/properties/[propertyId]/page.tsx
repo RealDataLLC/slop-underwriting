@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Shell } from "@/components/layout/shell";
 import { Badge } from "@/components/ui/badge";
+import { useUserId } from "@/components/auth/auth-gate";
 import { supabase } from "@/lib/supabase";
 import {
   cn,
@@ -26,6 +27,7 @@ import type { UwProject, UwProperty, UwDeal } from "@/lib/types";
 import { toast } from "sonner";
 
 export default function PropertyPage() {
+  const userId = useUserId();
   const params = useParams<{ projectId: string; propertyId: string }>();
   const router = useRouter();
   const { projectId, propertyId } = params;
@@ -84,7 +86,7 @@ export default function PropertyPage() {
         property_id: propertyId,
         status: "uploading",
         human_review_required: false,
-        created_by: null,
+        created_by: userId,
         label: null,
         review_cleared_by: null,
         review_cleared_at: null,

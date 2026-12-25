@@ -68,6 +68,30 @@ npm run dev
 
 The app runs at `http://localhost:3000`. The API is accessible at `http://localhost:8000`.
 
+## Access
+
+You sign in with a Supabase account (email and password). The Supabase project is
+shared with other apps, so an account alone is not enough: an app user also has a
+row in `public.profiles`. Add one from the SQL editor:
+
+```sql
+INSERT INTO public.profiles (id, email, role)
+SELECT id, email, 'admin' FROM auth.users WHERE email = 'you@example.com';
+```
+
+- You see the projects you created, with their deals and files. An `admin` sees all.
+- The API acts as the signed-in user, with their session. It holds no key of its own
+  that skips these rules.
+- Files in `uw-source-documents` follow the deal they belong to.
+  `uw-generated-outputs` is closed to everyone but the service role until something
+  uses it.
+
+Check the storage rules on a throwaway local Postgres (needs `initdb` and `psql`):
+
+```bash
+supabase/tests/run.sh
+```
+
 ## Deal Pipeline
 
 Each deal progresses through a status pipeline:

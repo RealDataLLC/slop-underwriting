@@ -14,12 +14,10 @@ import {
   MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
+import { apiFetch } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
 import type { UwProperty, PropertyType } from "@/lib/types";
-
-// Hit FastAPI directly to bypass Next.js proxy body size limits
-const API_BASE = "http://127.0.0.1:8000";
 
 type UploadStage =
   | "idle"
@@ -98,7 +96,7 @@ export function SmartUpload({ projectId, properties, onDealCreated }: SmartUploa
       uploadForm.append("file", f);
       uploadForm.append("project_id", projectId);
 
-      const uploadRes = await fetch(`${API_BASE}/upload`, {
+      const uploadRes = await apiFetch(`/upload`, {
         method: "POST",
         body: uploadForm,
       });
@@ -114,7 +112,7 @@ export function SmartUpload({ projectId, properties, onDealCreated }: SmartUploa
       idForm.append("file", f);
       idForm.append("project_id", projectId);
 
-      const idRes = await fetch(`${API_BASE}/identify`, {
+      const idRes = await apiFetch(`/identify`, {
         method: "POST",
         body: idForm,
       });
@@ -178,7 +176,7 @@ export function SmartUpload({ projectId, properties, onDealCreated }: SmartUploa
         body.property_type = newType || identity?.property_type;
       }
 
-      const res = await fetch(`${API_BASE}/deals/create-from-upload`, {
+      const res = await apiFetch(`/deals/create-from-upload`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

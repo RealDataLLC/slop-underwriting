@@ -23,6 +23,7 @@ import { Shell } from "@/components/layout/shell";
 import { Badge } from "@/components/ui/badge";
 import { StatusPipeline } from "@/components/deals/status-pipeline";
 import { UploadZone } from "@/components/deals/upload-zone";
+import { apiFetch } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import {
   cn,
@@ -59,6 +60,23 @@ function formatBytes(bytes: number | null): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** The bucket is private, so a file opens through a short-lived signed link. */
+async function openStoredFile(key: string) {
+  // Opened before the await: browsers block pop-ups that follow one.
+  const tab = window.open("", "_blank");
+  const { data, error } = await supabase.storage
+    .from("uw-source-documents")
+    .createSignedUrl(key, 60);
+  if (error || !tab) {
+    tab?.close();
+    toast.error("Failed to open file");
+    console.error(error);
+    return;
+  }
+  tab.opener = null;
+  tab.location.href = data.signedUrl;
 }
 
 export default function DealPage() {
@@ -225,7 +243,7 @@ export default function DealPage() {
 
     // Trigger the extraction pipeline via FastAPI
     try {
-      const res = await fetch(`http://127.0.0.1:8000/deals/${dealId}/extract`, {
+      const res = await apiFetch(`/deals/${dealId}/extract`, {
         method: "POST",
       });
       if (!res.ok) {
@@ -297,7 +315,7 @@ export default function DealPage() {
 
     // Trigger the underwriting pipeline via FastAPI
     try {
-      const res = await fetch(`http://127.0.0.1:8000/deals/${dealId}/underwrite`, {
+      const res = await apiFetch(`/deals/${dealId}/underwrite`, {
         method: "POST",
       });
       if (!res.ok) {
@@ -1412,19 +1430,13 @@ function CompleteSection({
             Edit & Rerun
           </button>
           {deal.memo_pdf_key && (
-            <a
-              href={
-                supabase.storage
-                  .from("uw-source-documents")
-                  .getPublicUrl(deal.memo_pdf_key).data.publicUrl
-              }
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              onClick={() => openStoredFile(deal.memo_pdf_key!)}
               className="flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium border border-border hover:bg-gray-50 transition-colors"
             >
               <Download className="w-4 h-4" />
               Download Memo PDF
-            </a>
+            </button>
           )}
           {!deal.memo_pdf_key && (
             <button
@@ -1436,19 +1448,13 @@ function CompleteSection({
             </button>
           )}
           {deal.proforma_excel_key && (
-            <a
-              href={
-                supabase.storage
-                  .from("uw-source-documents")
-                  .getPublicUrl(deal.proforma_excel_key).data.publicUrl
-              }
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              onClick={() => openStoredFile(deal.proforma_excel_key!)}
               className="flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium border border-border hover:bg-gray-50 transition-colors"
             >
               <Download className="w-4 h-4" />
               Download Excel
-            </a>
+            </button>
           )}
           {!deal.proforma_excel_key && (
             <button
