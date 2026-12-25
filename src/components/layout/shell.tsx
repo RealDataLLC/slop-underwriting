@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Building2, LayoutDashboard } from "lucide-react";
+import { AccountMenu } from "@/components/auth/auth-gate";
 import { cn } from "@/lib/utils";
 
 export function Shell({ children }: { children: React.ReactNode }) {
@@ -32,8 +33,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </span>
             </Link>
           </nav>
-          <div className="ml-auto text-xs text-muted">
-            nelson@subtlerealestate.com
+          <div className="ml-auto">
+            <AccountMenu />
           </div>
         </div>
       </header>

@@ -11,11 +11,12 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, BackgroundTasks
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, BackgroundTasks, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from supabase import Client
 
-from api.shared.supabase_client import supabase
+from api.shared.auth import Caller, require_user
 from api.extraction.pdf_parser import parse_pdf
 from api.extraction.identify import identify_document, match_property
 from api.extraction.llm_extractor import run_extraction
@@ -99,11 +100,13 @@ class AssumptionOverrideRequest(BaseModel):
 async def identify_upload(
     file: UploadFile = File(...),
     project_id: str = Form(...),
+    caller: Caller = Depends(require_user),
 ):
     """
     Smart upload: reads the first pages of a PDF to identify which property
     it belongs to. Returns identity info + best matching existing property.
     """
+    supabase = caller.db
     if not file.filename:
         raise HTTPException(400, "No file provided")
 
@@ -162,16 +165,18 @@ async def identify_upload(
 async def upload_file(
     file: UploadFile = File(...),
     project_id: str = Form(...),
+    caller: Caller = Depends(require_user),
 ):
     """
     Upload a file to Supabase Storage and return the storage key.
     Does NOT create a deal yet — that happens after identification.
     """
+    supabase = caller.db
     if not file.filename:
         raise HTTPException(400, "No file provided")
 
     file_bytes = await file.read()
-    temp_key = f"staging/{uuid.uuid4()}/{file.filename}"
+    temp_key = f"staging/{caller.user_id}/{uuid.uuid4()}/{file.filename}"
 
     storage_result = supabase.storage.from_("uw-source-documents").upload(
         temp_key, file_bytes,
@@ -193,11 +198,13 @@ async def upload_file(
 async def create_deal_from_upload(
     req: CreateDealFromUpload,
     background_tasks: BackgroundTasks,
+    caller: Caller = Depends(require_user),
 ):
     """
     Create a deal (and optionally a new property) from an uploaded file,
     then kick off extraction in the background.
     """
+    supabase = caller.db
     property_id = req.property_id
 
     # Create property if needed
@@ -212,7 +219,7 @@ async def create_deal_from_upload(
             "city": req.city,
             "state": req.state,
             "property_type": req.property_type,
-            "created_by": None,
+            "created_by": caller.user_id,
             "is_archived": False,
         }).execute()
 
@@ -223,7 +230,7 @@ async def create_deal_from_upload(
         "property_id": property_id,
         "status": "extracting",
         "human_review_required": False,
-        "created_by": None,
+        "created_by": caller.user_id,
         "label": f"Upload — {datetime.now(timezone.utc).strftime('%b %d, %Y')}",
     }).execute()
 
@@ -251,7 +258,7 @@ async def create_deal_from_upload(
 
     # Kick off extraction in background
     background_tasks.add_task(
-        _run_extraction_pipeline, deal_id, property_id, final_key
+        _run_extraction_pipeline, supabase, deal_id, property_id, final_key
     )
 
     return {
@@ -265,8 +272,13 @@ async def create_deal_from_upload(
 
 
 @app.post("/deals/{deal_id}/extract")
-async def trigger_extraction(deal_id: str, background_tasks: BackgroundTasks):
+async def trigger_extraction(
+    deal_id: str,
+    background_tasks: BackgroundTasks,
+    caller: Caller = Depends(require_user),
+):
     """Manually trigger extraction on a deal."""
+    supabase = caller.db
     deal = supabase.table("uw_deals").select("*").eq("id", deal_id).single().execute()
     if not deal.data:
         raise HTTPException(404, "Deal not found")
@@ -281,12 +293,14 @@ async def trigger_extraction(deal_id: str, background_tasks: BackgroundTasks):
     property_id = deal.data["property_id"]
     storage_key = docs.data[0]["storage_key"]
 
-    background_tasks.add_task(_run_extraction_pipeline, deal_id, property_id, storage_key)
+    background_tasks.add_task(_run_extraction_pipeline, supabase, deal_id, property_id, storage_key)
 
     return {"status": "extracting", "deal_id": deal_id}
 
 
-async def _run_extraction_pipeline(deal_id: str, property_id: str, storage_key: str):
+async def _run_extraction_pipeline(
+    supabase: Client, deal_id: str, property_id: str, storage_key: str
+):
     """Background task: run the full extraction pipeline."""
     try:
         logger.info(f"Starting extraction for deal {deal_id}")
@@ -341,7 +355,7 @@ async def _run_extraction_pipeline(deal_id: str, property_id: str, storage_key: 
 
         # If no review needed, auto-run underwriting
         if not human_review:
-            await _run_underwriting_pipeline(deal_id)
+            await _run_underwriting_pipeline(supabase, deal_id)
 
     except Exception as e:
         logger.error(f"Extraction failed for deal {deal_id}: {e}")
@@ -360,8 +374,13 @@ async def _run_extraction_pipeline(deal_id: str, property_id: str, storage_key: 
 
 
 @app.post("/deals/{deal_id}/underwrite")
-async def trigger_underwriting(deal_id: str, background_tasks: BackgroundTasks):
+async def trigger_underwriting(
+    deal_id: str,
+    background_tasks: BackgroundTasks,
+    caller: Caller = Depends(require_user),
+):
     """Manually trigger underwriting on a deal."""
+    supabase = caller.db
     deal = supabase.table("uw_deals").select("*").eq("id", deal_id).single().execute()
     if not deal.data:
         raise HTTPException(404, "Deal not found")
@@ -370,12 +389,12 @@ async def trigger_underwriting(deal_id: str, background_tasks: BackgroundTasks):
         raise HTTPException(400, "Deal has no extracted data — run extraction first")
 
     supabase.table("uw_deals").update({"status": "underwriting"}).eq("id", deal_id).execute()
-    background_tasks.add_task(_run_underwriting_pipeline, deal_id)
+    background_tasks.add_task(_run_underwriting_pipeline, supabase, deal_id)
 
     return {"status": "underwriting", "deal_id": deal_id}
 
 
-async def _run_underwriting_pipeline(deal_id: str):
+async def _run_underwriting_pipeline(supabase: Client, deal_id: str):
     """Background task: run the underwriting engine."""
     try:
         logger.info(f"Starting underwriting for deal {deal_id}")
@@ -486,8 +505,10 @@ async def override_assumptions(
     deal_id: str,
     req: AssumptionOverrideRequest,
     background_tasks: BackgroundTasks,
+    caller: Caller = Depends(require_user),
 ):
     """Override assumptions and trigger a new underwriting run."""
+    supabase = caller.db
     deal = supabase.table("uw_deals").select("*").eq("id", deal_id).single().execute()
     if not deal.data:
         raise HTTPException(404, "Deal not found")
@@ -534,7 +555,7 @@ async def override_assumptions(
     }).eq("id", deal_id).execute()
 
     # Rerun underwriting
-    background_tasks.add_task(_run_underwriting_pipeline, deal_id)
+    background_tasks.add_task(_run_underwriting_pipeline, supabase, deal_id)
 
     return {"status": "underwriting", "deal_id": deal_id}
 
@@ -543,8 +564,9 @@ async def override_assumptions(
 
 
 @app.get("/deals/{deal_id}/status")
-async def get_deal_status(deal_id: str):
+async def get_deal_status(deal_id: str, caller: Caller = Depends(require_user)):
     """Poll deal status (used by frontend while extraction/underwriting runs)."""
+    supabase = caller.db
     deal = supabase.table("uw_deals").select(
         "id, status, recommendation, risk_score, human_review_required, review_summary"
     ).eq("id", deal_id).single().execute()

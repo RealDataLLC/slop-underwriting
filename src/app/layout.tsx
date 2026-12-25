@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Toaster } from "sonner";
+import { AuthGate } from "@/components/auth/auth-gate";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,7 +17,7 @@ export default function RootLayout({
     <html lang="en">
       <body className="antialiased">
         <div className="min-h-screen flex flex-col">
-          {children}
+          <AuthGate>{children}</AuthGate>
         </div>
         <Toaster position="bottom-right" richColors />
       </body>
