@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import { Toaster } from "sonner";
 import { AuthGate } from "@/components/auth/auth-gate";
 import "./globals.css";
@@ -20,6 +21,7 @@ export default function RootLayout({
           <AuthGate>{children}</AuthGate>
         </div>
         <Toaster position="bottom-right" richColors />
+        <Analytics />
       </body>
     </html>
   );
