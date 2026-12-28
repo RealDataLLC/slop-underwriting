@@ -256,10 +256,11 @@ export interface LeaseOption {
 }
 
 export interface RentBump {
-  effective_date: string;
-  bump_type: "Flat" | "CPI" | "Fixed-Pct";
-  bump_value: number;
-  new_annual_rent: number;
+  effective_date: string | null;
+  bump_type: "Flat" | "CPI" | "Fixed-Pct" | null;
+  bump_value: number | null;
+  new_annual_rent: number | null;
+  new_rent_annual?: number | null; // the same, in deals extracted before 2026-12-28
 }
 
 export interface PageClassification {

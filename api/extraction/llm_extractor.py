@@ -395,11 +395,11 @@ Return ONLY valid JSON with the following structure:
       {
         "effective_date": "<YYYY-MM-DD or null>",
         "year_number": <int or null>,
-        "new_rent_annual": <float or null>,
+        "new_annual_rent": <float or null>,
         "new_rent_monthly": <float or null>,
         "new_rent_psf": <float or null>,
-        "increase_type": "<fixed|percentage|cpi or null>",
-        "increase_value": <float or null>
+        "bump_type": "<Flat|Fixed-Pct|CPI or null>",
+        "bump_value": <float or null>
       }
     ],
     "options": [
@@ -441,6 +441,9 @@ Return ONLY valid JSON with the following structure:
 Rules:
 - Use null for any field you cannot determine with reasonable confidence.
 - Dates should be in YYYY-MM-DD format. If only year is known, use YYYY-01-01.
+- year_number is the lease year the increase starts in; the first lease year is 1.
+- bump_value is the increase itself: dollars per year for Flat, and a decimal
+  for Fixed-Pct and CPI (0.10 for 10%).
 - rent_bumps should list all scheduled rent increases in chronological order.
   If a bump schedule says "10% every 5 years", expand into individual entries
   if enough info is available; otherwise describe the pattern.
@@ -609,6 +612,32 @@ def _remaining_term_years(lease: dict[str, Any]) -> float | None:
         return None
 
 
+def _complete_rent_bumps(lease: dict[str, Any]) -> list[str]:
+    """Fill in dates and annual rents the document gives another way.
+
+    Returns a message for each increase the engine still can't place or size.
+    """
+    problems = []
+    for number, bump in enumerate(lease.get("rent_bumps") or [], start=1):
+        if not bump.get("effective_date") and bump.get("year_number"):
+            try:
+                start = date.fromisoformat(lease.get("commencement_date") or "")
+                year = start.year + int(bump["year_number"]) - 1
+                bump["effective_date"] = start.replace(
+                    year=year, day=min(start.day, 28) if start.month == 2 else start.day
+                ).isoformat()
+            except (TypeError, ValueError):
+                pass
+        if not bump.get("new_annual_rent") and bump.get("new_rent_monthly"):
+            bump["new_annual_rent"] = bump["new_rent_monthly"] * 12
+
+        if not bump.get("effective_date"):
+            problems.append(f"Rent increase {number} has no date")
+        if not bump.get("new_annual_rent") and not bump.get("bump_value"):
+            problems.append(f"Rent increase {number} has no amount")
+    return problems
+
+
 def reconcile(
     property_tenant: dict[str, Any],
     lease: dict[str, Any],
@@ -656,6 +685,9 @@ def reconcile(
             "type": "missing",
             "message": "Remaining lease term not found",
         })
+
+    for message in _complete_rent_bumps(lease_data):
+        conflicts.append({"field": "rent_bumps", "type": "missing", "message": message})
 
     # Check 1: Stated NOI vs. calculated NOI from rent
     stated_noi = fin.get("noi_year1")
@@ -715,6 +747,12 @@ def reconcile(
                         f"from financials-implied rent (${implied_rent:,.0f})"
                     ),
                 })
+
+    # The review page and the document record read these
+    deal_schema["extraction_metadata"] = {
+        "confidence_scores": deal_schema["confidence"],
+        "flagged_fields": [c["message"] for c in conflicts],
+    }
 
     # ---- Missing critical fields ----
     missing: list[str] = []

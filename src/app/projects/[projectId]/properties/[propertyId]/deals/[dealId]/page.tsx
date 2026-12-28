@@ -43,6 +43,7 @@ import type {
   UwVersion,
   DocumentType,
   DealSchema,
+  RentBump,
   DealStatus,
 } from "@/lib/types";
 import { toast } from "sonner";
@@ -718,6 +719,12 @@ function ReviewSection({
             editing={false}
             onChange={() => {}}
           />
+          <EditableField
+            label="Rent Increases"
+            value={lease.rent_bumps?.length > 0 ? lease.rent_bumps.map(describeRentBump).join("; ") : "None"}
+            editing={false}
+            onChange={() => {}}
+          />
         </div>
       </div>
 
@@ -1234,6 +1241,18 @@ function AssumptionsEditor({
 /* ────────────────────────────────────────────────────────────────────────────
  * Editable Field
  * ──────────────────────────────────────────────────────────────────────────── */
+
+function describeRentBump(bump: RentBump) {
+  const newRent = bump.new_annual_rent ?? bump.new_rent_annual;
+  const amount = newRent
+    ? `${formatCurrency(newRent)}/yr`
+    : !bump.bump_value
+      ? "amount unknown"
+      : bump.bump_type === "Flat"
+        ? `+${formatCurrency(bump.bump_value)}/yr`
+        : `+${+(bump.bump_value * 100).toFixed(2)}%`;
+  return `${amount} ${bump.effective_date ? `from ${bump.effective_date}` : "(no date)"}`;
+}
 
 function EditableField({
   label,

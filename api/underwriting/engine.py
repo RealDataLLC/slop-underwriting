@@ -53,11 +53,16 @@ def _years_between(date_str: str, ref_date: Optional[str] = None) -> float:
     return delta
 
 
+def _bump_new_rent(bump: dict) -> float:
+    """The annual rent a bump steps to, or 0 if it only gives an increase."""
+    return _safe_float(bump.get("new_annual_rent") or bump.get("new_rent_annual"))
+
+
 def _apply_bump(current_rent: float, bump: dict) -> tuple[float, str]:
     """Apply a single rent bump and return (new_rent, description)."""
     bump_type = (bump.get("bump_type") or "").lower().strip()
     bump_value = _safe_float(bump.get("bump_value"))
-    new_annual = _safe_float(bump.get("new_annual_rent") or bump.get("new_rent_annual"))
+    new_annual = _bump_new_rent(bump)
 
     # If an explicit new annual rent is provided, use it directly
     if new_annual > 0:
@@ -135,7 +140,9 @@ def build_default_assumptions(deal_schema: dict) -> dict:
 
     lease_type = (lease.get("type") or "NNN").upper()
     is_nnn = lease_type in ("NNN", "ABSOLUTE NNN", "TRIPLE NET")
-    is_absolute_nnn = bool(lease.get("is_absolute_nnn", False))
+    is_absolute_nnn = bool(lease.get("is_absolute_nnn", False)) or lease_type in (
+        "ABSOLUTE_NET", "ABSOLUTE NET", "ABSOLUTE NNN",
+    )
     is_nn = lease_type in ("NN", "DOUBLE NET")
 
     asking_cap = _safe_float(financials.get("asking_cap_rate"), 0.065)
@@ -328,8 +335,13 @@ def _build_single_tenant_schedule(
         if ed:
             try:
                 dt = datetime.strptime(ed, "%Y-%m-%d")
-                yr_offset = max(1, round((dt - now).days / 365.25))
-                bump_by_year[yr_offset] = bump
+                years_away = (dt - now).days / 365.25
+                # Current rent already includes past increases. Only a past step to
+                # a stated rent can be repeated safely.
+                if years_away < 0 and not _bump_new_rent(bump):
+                    continue
+                # Year 1 starts today, so an increase N years away starts year N + 1
+                bump_by_year[max(0, round(years_away)) + 1] = bump
             except (ValueError, TypeError):
                 pass
 
@@ -338,7 +350,7 @@ def _build_single_tenant_schedule(
     if not bump_by_year and rent_bumps_sorted:
         future_bumps = [
             b for b in rent_bumps_sorted
-            if _safe_float(b.get("new_annual_rent") or b.get("new_rent_annual")) > base_rent
+            if _bump_new_rent(b) > base_rent
         ]
         for idx, bump in enumerate(future_bumps):
             yr_offset = idx + 1
