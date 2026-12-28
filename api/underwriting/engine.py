@@ -1082,6 +1082,7 @@ def compute_exit_analysis(
     cash_flow: list[dict],
     assumptions: dict,
     purchase_price: float,
+    forward_noi: Optional[float] = None,
 ) -> dict:
     """Compute exit-year sale proceeds, equity multiple, and unleveraged IRR.
 
@@ -1094,6 +1095,7 @@ def compute_exit_analysis(
         cash_flow: Output of ``build_cash_flow``.
         assumptions: Must contain exit_cap_rate_final, cost_of_sale_pct.
         purchase_price: Total acquisition cost.
+        forward_noi: Projected NOI for the year after the hold period.
 
     Returns:
         Dict with gross_sale_price, cost_of_sale, net_proceeds,
@@ -1112,14 +1114,7 @@ def compute_exit_analysis(
             "unleveraged_irr": None,
         }
 
-    # Forward-year NOI: grow last year NOI by same growth rate as last two years
-    last_noi = cash_flow[-1]["noi"]
-    if hold >= 2:
-        prev_noi = cash_flow[-2]["noi"]
-        growth = _safe_div(last_noi - prev_noi, prev_noi, 0.0)
-        noi_exit_forward = last_noi * (1 + growth)
-    else:
-        noi_exit_forward = last_noi
+    noi_exit_forward = cash_flow[-1]["noi"] if forward_noi is None else forward_noi
 
     gross_sale = _safe_div(noi_exit_forward, exit_cap, 0.0)
     cost_of_sale = gross_sale * cost_of_sale_pct
@@ -1216,10 +1211,12 @@ def build_sensitivity_grid(
                 last["year"] = len(cf_slice) + 1
                 cf_slice.append(last)
 
+        forward_noi = cash_flow[hold]["noi"] if len(cash_flow) > hold else None
+
         for ecap in exit_cap_rates:
             a_copy = dict(assumptions)
             a_copy["exit_cap_rate_final"] = ecap
-            result = compute_exit_analysis(cf_slice, a_copy, purchase_price)
+            result = compute_exit_analysis(cf_slice, a_copy, purchase_price, forward_noi)
             irr_row.append(result["unleveraged_irr"])
             em_row.append(result["equity_multiple"])
 
@@ -1706,6 +1703,8 @@ def run_underwriting(deal_schema: dict, assumptions: Optional[dict] = None) -> d
     hold = int(a.get("hold_period_years", 5))
     # Ensure enough years for sensitivity grid (max 10)
     projection_years = max(hold, 10)
+    # One more year of income, so a sale at the end of the projection has a forward year
+    income_years = projection_years + 1
 
     # Carry asking_price into assumptions for recommendation logic
     a["asking_price"] = asking_price
@@ -1719,7 +1718,7 @@ def run_underwriting(deal_schema: dict, assumptions: Optional[dict] = None) -> d
         noi_year1 = purchase_price * asking_cap
 
     # 3. Rent schedule with market growth (full projection length)
-    rent_schedule = build_rent_schedule(deal_schema, projection_years, gla_sf, a)
+    rent_schedule = build_rent_schedule(deal_schema, income_years, gla_sf, a)
 
     # 4. Absorption overlay if enabled
     absorption_data = a.get("absorption", {})
@@ -1727,7 +1726,7 @@ def run_underwriting(deal_schema: dict, assumptions: Optional[dict] = None) -> d
     if absorption_data.get("enabled") and absorption_data.get("vacant_suites"):
         absorption_schedule = build_absorption_schedule(
             absorption_data["vacant_suites"],
-            projection_years,
+            income_years,
             a,
         )
         rent_schedule = _merge_absorption(rent_schedule, absorption_schedule)
@@ -1750,7 +1749,7 @@ def run_underwriting(deal_schema: dict, assumptions: Optional[dict] = None) -> d
 
     # 7. Exit analysis with leveraged returns (for the primary hold period)
     cf_hold = cash_flow[:hold]
-    exit_analysis = compute_exit_analysis(cf_hold, a, purchase_price)
+    exit_analysis = compute_exit_analysis(cf_hold, a, purchase_price, cash_flow[hold]["noi"])
 
     # 8. Sensitivity grid with leveraged matrices (needs full projection)
     sensitivity_grid = build_sensitivity_grid(cash_flow, a, purchase_price)
