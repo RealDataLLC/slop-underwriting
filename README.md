@@ -9,7 +9,7 @@ Slop is a commercial real estate underwriting platform that automates the analys
 - **Human Review Stage** — Editable extracted data with flagged fields before underwriting
 - **Multi-Tenant Rent Roll** — Per-tenant schedules with weighted average lease term (WALT)
 - **ARGUS-Style Re-Leasing** — Renewal probability blending, downtime months, TI/LC costs
-- **Debt Modeling** — LTV + DSCR-constrained loan sizing with IO periods and amortization
+- **Debt Modeling** — LTV + DSCR-constrained loan sizing with IO periods, amortization, and refinancing when the loan term ends before the sale
 - **DSCR Tracking** — Per-year debt service coverage with covenant breach flags
 - **Market Rent Growth** — Compound annual growth applied to releasing rents
 - **Expense Reimbursements** — CAM/tax/insurance recovery modeling (NNN/NN/Gross)

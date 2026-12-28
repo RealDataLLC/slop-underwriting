@@ -81,7 +81,7 @@ class AssumptionOverrideRequest(BaseModel):
     # Re-leasing
     releasing: dict | None = None
     # Phase 2: Debt
-    debt: dict | None = None  # DebtAssumptions: {loan_enabled, ltv_pct, dscr_constraint, interest_rate, amortization_years, loan_term_years, io_period_years, dscr_covenant}
+    debt: dict | None = None  # DebtAssumptions: {loan_enabled, ltv_pct, dscr_constraint, interest_rate, amortization_years, loan_term_years, refinance_rate, io_period_years, dscr_covenant}
     # Phase 3: Market Rent Growth + Expense Reimbursements
     market_rent_growth_pct: float | None = None
     expense_reimbursements: dict | None = None  # {cam_psf, tax_psf, insurance_psf, cam_growth_pct, tax_growth_pct, insurance_growth_pct, admin_fee_pct}

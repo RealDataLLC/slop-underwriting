@@ -34,9 +34,9 @@ def underwrite(hold, **debt):
     )
 
 
-def amortize(loan, amortization_years, io_years, years):
+def amortize(loan, amortization_years, io_years, years, rate=RATE):
     """(debt service, ending balance) for each year."""
-    monthly = RATE / 12
+    monthly = rate / 12
     payment = loan * monthly / (1 - (1 + monthly) ** (-amortization_years * 12))
     balance, rows = loan, []
     for year in range(1, years + 1):
@@ -90,6 +90,58 @@ class LoanResults(unittest.TestCase):
             row = grid["leveraged_em_matrix"][grid["hold_periods"].index(hold)]
             cap = grid["exit_cap_rates"].index(0.065)
             self.assertEqual(row[cap], out["exit_analysis"]["leveraged_equity_multiple"])
+
+    def test_refinances_when_the_loan_matures(self):
+        for hold, term, amortization, io in ((10, 5, 25, 0), (7, 5, 30, 2), (10, 3, 20, 0), (12, 10, 30, 10)):
+            with self.subTest(hold=hold, term=term):
+                out = underwrite(
+                    hold, amortization_years=amortization, io_period_years=io,
+                    loan_term_years=term, refinance_rate=0.08,
+                )
+                # Each loan runs its own term, then its balance starts the next.
+                balance = out["debt_summary"]["loan_amount_final"]
+                rate, want, refinances = RATE, [], []
+                for start in range(0, hold, term):
+                    if start:
+                        rate, io = 0.08, 0
+                        refinances.append((start + 1, balance))
+                    want += amortize(balance, amortization, io, min(term, hold - start), rate)
+                    balance = want[-1][1]
+                for row, (service, ending) in zip(out["debt_schedule"], want, strict=True):
+                    self.assertAlmostEqual(row["total_debt_service"], service, delta=1)
+                    self.assertAlmostEqual(row["ending_balance"], ending, delta=1)
+                self.assertAlmostEqual(
+                    out["exit_analysis"]["loan_payoff_at_exit"], balance, delta=1
+                )
+                got = out["debt_summary"]["refinances"]
+                self.assertEqual([r["year"] for r in got], [y for y, _ in refinances])
+                for r, (_, amount) in zip(got, refinances, strict=True):
+                    self.assertAlmostEqual(r["balance"], amount, delta=1)
+                    self.assertEqual(r["rate"], 0.08)
+
+    def test_no_refinance_when_sold_by_maturity(self):
+        for hold in (3, 5):
+            out = underwrite(hold, amortization_years=25, loan_term_years=5, refinance_rate=0.12)
+            same = underwrite(hold, amortization_years=25, loan_term_years=30)
+            self.assertEqual(out["debt_summary"], same["debt_summary"])
+            self.assertEqual(out["exit_analysis"], same["exit_analysis"])
+
+    def test_blank_refinance_rate_uses_the_loan_rate(self):
+        blank = underwrite(10, amortization_years=25, loan_term_years=5, refinance_rate=None)
+        same = underwrite(10, amortization_years=25, loan_term_years=5, refinance_rate=RATE)
+        self.assertEqual(blank["debt_summary"], same["debt_summary"])
+
+    def test_paid_off_loan_is_not_refinanced(self):
+        out = underwrite(10, amortization_years=5, loan_term_years=5, refinance_rate=0.08)
+        self.assertEqual(out["debt_summary"]["refinances"], [])
+        self.assertEqual(out["debt_schedule"][5]["total_debt_service"], 0)
+
+    def test_zero_refinance_rate(self):
+        out = underwrite(10, amortization_years=20, loan_term_years=5, refinance_rate=0)
+        rows = out["debt_schedule"]
+        self.assertAlmostEqual(
+            rows[5]["principal"], rows[5]["beginning_balance"] / 20, delta=0.01
+        )
 
 
 if __name__ == "__main__":

@@ -237,6 +237,8 @@ def build_default_assumptions(deal_schema: dict) -> dict:
             "interest_rate": 0.055,
             "amortization_years": 30,
             "io_period_years": 0,
+            "loan_term_years": 10,
+            "refinance_rate": None,  # None = same as interest_rate
             "dscr_constraint": 1.25,
             "dscr_covenant": 1.20,
         },
@@ -594,15 +596,20 @@ def build_debt_schedule(
 
     Loan sizing: min(LTV-based, DSCR-constrained).
     Annual debt service: IO during IO period, P&I during amortization.
+    If the loan matures first, its remaining balance is refinanced at
+    refinance_rate for another loan term: amortization restarts, with no IO
+    period, no cash out and no refinancing costs.
 
     Returns dict with loan_amount_ltv, loan_amount_dscr, loan_amount_final,
-    equity_required, ltv_actual, debt_yield, schedule.
+    equity_required, ltv_actual, debt_yield, schedule, refinances.
     """
     ltv_pct = _safe_float(debt_assumptions.get("ltv_pct"), 0.65)
     rate = _safe_float(debt_assumptions.get("interest_rate"), 0.055)
     amort_years = int(_safe_float(debt_assumptions.get("amortization_years"), 30))
     io_years = int(_safe_float(debt_assumptions.get("io_period_years"), 0))
     dscr_constraint = _safe_float(debt_assumptions.get("dscr_constraint"), 1.25)
+    loan_term = max(1, int(_safe_float(debt_assumptions.get("loan_term_years"), 10)))
+    refinance_rate = _safe_float(debt_assumptions.get("refinance_rate"), rate)
 
     # Loan sizing
     loan_ltv = purchase_price * ltv_pct
@@ -635,13 +642,22 @@ def build_debt_schedule(
 
     # Build year-by-year schedule
     schedule: list[dict] = []
+    refinances: list[dict] = []
     balance = loan_amount
+    original_balance = loan_amount
     monthly_rate = rate / 12.0
     n_amort_periods = amort_years * 12
 
     for yr in range(1, hold_period_years + 1):
         beginning_balance = balance
-        is_io = yr <= io_years
+        loan_year = (yr - 1) % loan_term + 1
+        if yr > 1 and loan_year == 1 and balance > 0.005:
+            rate = refinance_rate
+            monthly_rate = rate / 12.0
+            io_years = 0
+            original_balance = balance
+            refinances.append({"year": yr, "balance": round(balance, 2), "rate": rate})
+        is_io = loan_year <= io_years
 
         if is_io:
             # Interest-only
@@ -652,7 +668,7 @@ def build_debt_schedule(
             # P&I (standard amortization formula)
             if monthly_rate > 0 and balance > 0:
                 # Remaining amort periods from start of amortization
-                amort_year = yr - io_years
+                amort_year = loan_year - io_years
                 remaining_amort_months = n_amort_periods - (amort_year - 1) * 12
                 if remaining_amort_months <= 0:
                     interest = 0.0
@@ -679,7 +695,7 @@ def build_debt_schedule(
             else:
                 # Zero rate — principal only
                 if n_amort_periods > 0:
-                    annual_principal = loan_amount / amort_years
+                    annual_principal = original_balance / amort_years
                     principal = min(annual_principal, balance)
                     interest = 0.0
                     total_ds = principal
@@ -712,6 +728,7 @@ def build_debt_schedule(
         "ltv_actual": round(ltv_actual, 5),
         "debt_yield": round(debt_yield, 5),
         "schedule": schedule,
+        "refinances": refinances,
     }
 
 
@@ -1823,6 +1840,7 @@ def run_underwriting(deal_schema: dict, assumptions: Optional[dict] = None) -> d
             "debt_yield": debt_result["debt_yield"],
             "leveraged_irr": exit_analysis.get("leveraged_irr"),
             "leveraged_equity_multiple": exit_analysis.get("leveraged_equity_multiple"),
+            "refinances": [r for r in debt_result["refinances"] if r["year"] <= hold],
         }
 
     # Phase 4: Include absorption schedule if generated

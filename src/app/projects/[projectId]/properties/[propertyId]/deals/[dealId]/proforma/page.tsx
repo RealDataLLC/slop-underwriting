@@ -882,6 +882,14 @@ export default function ProFormaPage() {
                 <ExitMetric label="Leveraged IRR" value={formatIrr(debtSummary.leveraged_irr)} highlight />
                 <ExitMetric label="Leveraged EM" value={formatMultiple(debtSummary.leveraged_equity_multiple)} highlight />
               </div>
+              {!!debtSummary.refinances?.length && (
+                <p className="px-5 py-3 border-t border-border text-xs text-muted">
+                  {debtSummary.refinances
+                    .map((r) => `Loan term ends after year ${r.year - 1}: ${formatCurrency(r.balance)} refinanced at ${formatPercent(r.rate, 2)}.`)
+                    .join(" ")}{" "}
+                  Assumes no refinancing costs or cash out.
+                </p>
+              )}
             </section>
           )}
 

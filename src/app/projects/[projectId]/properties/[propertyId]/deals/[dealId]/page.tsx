@@ -803,6 +803,7 @@ function AssumptionsEditor({
       debt_interest_rate: 5.5,
       debt_amortization_years: 30,
       debt_loan_term_years: 10,
+      debt_refinance_rate: null as number | null, // null = same as the loan's rate
       debt_io_period_years: 0,
       debt_dscr_constraint: 1.25,
       debt_dscr_covenant: 1.25,
@@ -844,6 +845,8 @@ function AssumptionsEditor({
           debt_interest_rate: +((debt.interest_rate ?? 0.055) * 100).toFixed(1),
           debt_amortization_years: debt.amortization_years ?? 30,
           debt_loan_term_years: debt.loan_term_years ?? 10,
+          debt_refinance_rate:
+            debt.refinance_rate == null ? null : +(debt.refinance_rate * 100).toFixed(3),
           debt_io_period_years: debt.io_period_years ?? 0,
           debt_dscr_constraint: debt.dscr_constraint ?? 1.25,
           debt_dscr_covenant: debt.dscr_covenant ?? 1.25,
@@ -881,6 +884,8 @@ function AssumptionsEditor({
         interest_rate: overrides.debt_interest_rate / 100,
         amortization_years: overrides.debt_amortization_years,
         loan_term_years: overrides.debt_loan_term_years,
+        refinance_rate:
+          overrides.debt_refinance_rate == null ? null : overrides.debt_refinance_rate / 100,
         io_period_years: overrides.debt_io_period_years,
         dscr_constraint: overrides.debt_dscr_constraint,
         dscr_covenant: overrides.debt_dscr_covenant,
@@ -1087,6 +1092,15 @@ function AssumptionsEditor({
                   <label className="block text-xs text-muted mb-1">Loan Term (yrs)</label>
                   <input type="number" step="1" min={1} max={30} value={overrides.debt_loan_term_years}
                     onChange={(e) => setOverrides((p) => ({ ...p, debt_loan_term_years: parseInt(e.target.value) || 10 }))}
+                    className="w-full px-3 py-1.5 text-sm border border-border rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-accent/30" />
+                </div>
+                <div>
+                  <label htmlFor="debt-refinance-rate" className="block text-xs text-muted mb-1">Refinance Rate (%)</label>
+                  <input id="debt-refinance-rate" type="number" step="0.1" min={0} max={20}
+                    value={overrides.debt_refinance_rate ?? ""}
+                    placeholder={`${overrides.debt_interest_rate} (same)`}
+                    title="Used when the loan term ends before the sale. Leave blank to use the loan's rate."
+                    onChange={(e) => setOverrides((p) => ({ ...p, debt_refinance_rate: e.target.value === "" ? null : parseFloat(e.target.value) }))}
                     className="w-full px-3 py-1.5 text-sm border border-border rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-accent/30" />
                 </div>
                 <div>

@@ -298,6 +298,7 @@ export interface DebtAssumptions {
   interest_rate: number;
   amortization_years: number;
   loan_term_years: number;
+  refinance_rate: number | null; // null = same as interest_rate
   io_period_years: number;
   dscr_covenant: number;
 }
@@ -323,6 +324,7 @@ export interface DebtSummary {
   debt_yield: number;
   leveraged_irr: number | null;
   leveraged_equity_multiple: number;
+  refinances?: { year: number; balance: number; rate: number }[];
 }
 
 export interface RentScheduleYear {
