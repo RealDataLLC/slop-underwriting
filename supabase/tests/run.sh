@@ -24,6 +24,7 @@ run -d before -v expect_open=1 -f tests/uw_storage_access.sql
 grep -v '^CREATE ROLE' tests/stub_supabase.sql | run -d after
 run -d after -f migrations/20260402_create_underwriting_tables.sql
 run -d after -f migrations/20261225_restrict_uw_storage.sql
+run -d after -f migrations/20261227_add_uw_versions_debt_columns.sql
 echo "After the migration"
 run -d after -f tests/uw_storage_access.sql
 echo "Passed"

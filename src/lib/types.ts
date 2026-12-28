@@ -125,6 +125,8 @@ export interface UwVersion {
   risk_score: number | null;
   risk_flags: RiskFlag[] | null;
   recommendation: Recommendation | null;
+  debt_schedule: DebtScheduleYear[] | null;
+  debt_summary: DebtSummary | null;
 }
 
 export type UwVersionInsert = Omit<UwVersion, "id" | "created_at" | "version_number">;
