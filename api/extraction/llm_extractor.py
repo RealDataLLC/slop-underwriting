@@ -17,6 +17,7 @@ import json
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date
 from typing import Any
 
 import anthropic
@@ -53,8 +54,8 @@ _CRITICAL_FIELDS = [
     "property.square_footage",
     "tenant.name",
     "lease.type",
-    "lease.start_date",
-    "lease.end_date",
+    "lease.commencement_date",
+    "lease.expiration_date",
     "financials_as_stated.asking_price",
     "financials_as_stated.noi_year1",
 ]
@@ -383,10 +384,10 @@ Return ONLY valid JSON with the following structure:
 {
   "lease": {
     "type": "<NNN|NN|modified_gross|gross|absolute_net|ground or null>",
-    "start_date": "<YYYY-MM-DD or null>",
-    "end_date": "<YYYY-MM-DD or null>",
+    "commencement_date": "<YYYY-MM-DD or null>",
+    "expiration_date": "<YYYY-MM-DD or null>",
     "term_years": <float or null>,
-    "term_remaining_years": <float or null>,
+    "remaining_term_years": <float or null>,
     "base_rent_annual": <float or null>,
     "base_rent_monthly": <float or null>,
     "base_rent_psf": <float or null>,
@@ -591,6 +592,23 @@ def extract_financials(
 # ---------------------------------------------------------------------------
 
 
+def _remaining_term_years(lease: dict[str, Any]) -> float | None:
+    """Years left on the lease as of today, or None if the document doesn't say.
+
+    The expiration date wins over a stated remaining term, which was only true
+    when the offering memorandum was written.
+    """
+    try:
+        expiration = date.fromisoformat(lease.get("expiration_date") or "")
+        return max(0.0, round((expiration - date.today()).days / 365.25, 2))
+    except (TypeError, ValueError):
+        pass
+    try:
+        return float(lease.get("remaining_term_years"))
+    except (TypeError, ValueError):
+        return None
+
+
 def reconcile(
     property_tenant: dict[str, Any],
     lease: dict[str, Any],
@@ -629,6 +647,15 @@ def reconcile(
     conflicts: list[dict[str, Any]] = []
     fin = deal_schema.get("financials_as_stated", {})
     lease_data = deal_schema.get("lease", {})
+    lease_data["remaining_term_years"] = _remaining_term_years(lease_data)
+
+    # Without a lease length the engine would treat the lease as already over
+    if lease_data["remaining_term_years"] is None:
+        conflicts.append({
+            "field": "remaining_term_years",
+            "type": "missing",
+            "message": "Remaining lease term not found",
+        })
 
     # Check 1: Stated NOI vs. calculated NOI from rent
     stated_noi = fin.get("noi_year1")

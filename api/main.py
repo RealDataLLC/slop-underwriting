@@ -346,7 +346,7 @@ async def _run_extraction_pipeline(
             "human_review_required": human_review,
             "review_summary": (
                 f"{len(conflicts)} conflict(s) found. "
-                + "; ".join(c.get("description", "") for c in conflicts[:3])
+                + "; ".join(c.get("message", "") for c in conflicts[:3])
                 if conflicts else None
             ),
         }).eq("id", deal_id).execute()
