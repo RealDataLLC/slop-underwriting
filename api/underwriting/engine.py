@@ -235,8 +235,8 @@ def build_default_assumptions(deal_schema: dict) -> dict:
             "loan_enabled": False,
             "ltv_pct": 0.65,
             "interest_rate": 0.055,
-            "amort_years": 30,
-            "io_years": 0,
+            "amortization_years": 30,
+            "io_period_years": 0,
             "dscr_constraint": 1.25,
             "dscr_covenant": 1.20,
         },
@@ -600,8 +600,8 @@ def build_debt_schedule(
     """
     ltv_pct = _safe_float(debt_assumptions.get("ltv_pct"), 0.65)
     rate = _safe_float(debt_assumptions.get("interest_rate"), 0.055)
-    amort_years = int(_safe_float(debt_assumptions.get("amort_years"), 30))
-    io_years = int(_safe_float(debt_assumptions.get("io_years"), 0))
+    amort_years = int(_safe_float(debt_assumptions.get("amortization_years"), 30))
+    io_years = int(_safe_float(debt_assumptions.get("io_period_years"), 0))
     dscr_constraint = _safe_float(debt_assumptions.get("dscr_constraint"), 1.25)
 
     # Loan sizing
@@ -724,31 +724,32 @@ def compute_leveraged_returns(
     """Compute leveraged IRR and equity multiple.
 
     Builds leveraged CF: [-equity, (noi_1 - ds_1), ..., (noi_n - ds_n + net_proceeds - loan_payoff)]
+    The debt schedule can run past the hold period, so the payoff is the balance
+    at the end of the exit year, not the last row.
     """
-    if equity <= 0 or not cash_flow or not debt_schedule:
+    hold = len(cash_flow)
+    if equity <= 0 or not cash_flow or len(debt_schedule) < hold:
         return {
             "leveraged_irr": None,
             "leveraged_equity_multiple": 0.0,
             "loan_payoff_at_exit": 0.0,
         }
 
-    hold = len(cash_flow)
-    loan_payoff = debt_schedule[-1]["ending_balance"] if debt_schedule else 0.0
+    loan_payoff = debt_schedule[hold - 1]["ending_balance"]
 
     cf_vector: list[float] = [-equity]
     total_cash = 0.0
     for i in range(hold):
         noi = cash_flow[i]["noi"]
-        ds = debt_schedule[i]["total_debt_service"] if i < len(debt_schedule) else 0.0
+        ds = debt_schedule[i]["total_debt_service"]
         cash_after_ds = noi - ds
         if i == hold - 1:
             cash_after_ds += net_proceeds - loan_payoff
         cf_vector.append(cash_after_ds)
         total_cash += cash_after_ds
 
-    # Add back the net_proceeds - loan_payoff for total returned
-    total_returned = total_cash + equity  # total_cash already includes terminal
-    leveraged_em = _safe_div(total_cash + equity, equity, 0.0)
+    # total_cash is every dollar returned, sale included; the equity paid in is not in it
+    leveraged_em = _safe_div(total_cash, equity, 0.0)
 
     leveraged_irr = _newton_irr(cf_vector)
 
@@ -1820,6 +1821,8 @@ def run_underwriting(deal_schema: dict, assumptions: Optional[dict] = None) -> d
             "equity_required": debt_result["equity_required"],
             "ltv_actual": debt_result["ltv_actual"],
             "debt_yield": debt_result["debt_yield"],
+            "leveraged_irr": exit_analysis.get("leveraged_irr"),
+            "leveraged_equity_multiple": exit_analysis.get("leveraged_equity_multiple"),
         }
 
     # Phase 4: Include absorption schedule if generated
