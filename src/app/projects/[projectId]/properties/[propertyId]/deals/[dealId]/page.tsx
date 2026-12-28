@@ -615,6 +615,10 @@ function ReviewSection({
     setSaving(false);
   };
 
+  // The engine reads the saved value, and a blank would count as an expired lease.
+  const leaseLengthMissing =
+    !dealSchema?.tenants?.length && dealSchema?.lease?.remaining_term_years == null;
+
   const handleDiscard = () => {
     setSchema(dealSchema); // revert to original
     setEditing(false);
@@ -750,10 +754,16 @@ function ReviewSection({
       {/* Underwriting Assumptions */}
       <AssumptionsEditor dealId={dealId} dealSchema={schema} />
 
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {leaseLengthMissing && (
+          <p className="text-sm text-amber-700">
+            Enter and save Remaining Term (years) under Lease Details. Use 0 if the lease has ended.
+          </p>
+        )}
         <button
           onClick={onClear}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-md text-sm font-medium text-white bg-accent hover:bg-accent/90 transition-colors"
+          disabled={leaseLengthMissing}
+          className="flex items-center gap-2 px-5 py-2.5 rounded-md text-sm font-medium text-white bg-accent hover:bg-accent/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <ShieldCheck className="w-4 h-4" />
           Clear for Underwriting
